@@ -58,7 +58,7 @@ def main():
 
     #loop over plugins
     for plugin in plugins:
-        print(f"Caricamento del plugin: {plugin}")
+        print(f"Loading plugin: {plugin}")
         mod = importlib.import_module(f"{plugin}")
         instance = getattr(mod, f"{plugin}")(buildopener)
         #loop over runs
