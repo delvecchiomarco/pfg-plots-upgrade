@@ -27,7 +27,7 @@ def read_hist_EB(one_run_root_object, supermodule, Ichannels, Lchannels, status_
                 x = int(one_run_root_object.GetXaxis().GetBinUpEdge(ix))
                 y = int(one_run_root_object.GetYaxis().GetBinUpEdge(iy))
                 status_df_match = (status_df["y_eta"] == -x) & (status_df["x_phi"] == y) & (status_df["status"] >= 2)
-                if status_df_match.any(): continue
+                #if status_df_match.any(): continue
                 if isIBlock(sm, one_run_root_object, ix, iy):
                     Ichannels["label"].append(f"{supermodule} [+{y}, -{x}]")
                     Ichannels["value"].append(one_run_root_object.GetBinContent(ix, iy))
@@ -40,7 +40,7 @@ def read_hist_EB(one_run_root_object, supermodule, Ichannels, Lchannels, status_
                 x = int(one_run_root_object.GetXaxis().GetBinUpEdge(ix))
                 y = int(-one_run_root_object.GetYaxis().GetBinLowEdge(iy))
                 status_df_match = (status_df["y_eta"] == x) & (status_df["x_phi"] == y) & (status_df["status"] >= 2)
-                if status_df_match.any(): continue
+                #if status_df_match.any(): continue
 
                 if isIBlock(sm, one_run_root_object, ix, iy):
                     Ichannels["label"].append(f"{supermodule} [+{y}, +{x}]")
@@ -61,7 +61,7 @@ def read_hist_EE(one_run_root_object, supermodule, EEchannels, status_dict):
                 x = int(one_run_root_object.GetXaxis().GetBinUpEdge(ix))
                 y = int(one_run_root_object.GetYaxis().GetBinUpEdge(iy))
                 status_df_match = (status_df["y_eta"] == x) & (status_df["x_phi"] == y) & (status_df["status"] >= 2)
-                if status_df_match.any(): continue
+                #if status_df_match.any(): continue
 
                 EEchannels["label"].append(f"{supermodule} [+{x}, +{y}]")
                 EEchannels["value"].append(one_run_root_object.GetBinContent(ix, iy))
@@ -132,18 +132,30 @@ def check_common_channels(run_dict_temp):
 def getBadXY(available_runs, run_dict_temp, run_dict):
     channels_array = np.array([run_dict_temp[run]["label"] for run in available_runs])
     values_array = np.array([run_dict_temp[run]["value"] for run in available_runs])
+
+    print(np.sum(values_array == 0, axis=1))
+
     values_array[values_array == -0] = 0
     zero_cols = np.any(abs(values_array) == 0, axis=0)
     mask_keep_cols = ~zero_cols
+
+    mask_keep_cols = np.ones(values_array.shape[1], dtype=bool)
+
     channels_filtered = channels_array[:, mask_keep_cols]
     values_filtered = values_array[:, mask_keep_cols]
     num_channels = values_filtered.shape[1]
+
+    print(values_filtered)
+    print("numeri zero canali filtrati: ", np.sum(values_filtered == 0, axis=1))
+
     for i in range(num_channels):
         values_column = values_filtered[:, i]
         channels = channels_filtered[:, i]
         for j, run in enumerate(available_runs):
             if "EB" in channels[0]:
+                if values_column[j] == 0: print("ZEROOOOOOOOOOOOOOOOOOOO!")
                 if values_column[j] < MEDIANLOW_EB or values_column[j] > MEDIANUP_EB:
+                    if values_column[j] == 0: print("ZEROOOOOOOOOOOOOOOOOOOO PURE DENTRO IFFFF!")
                     run_dict["label"].extend(channels.tolist())
                     run_dict["value"].extend(values_column.tolist())
                     run_dict["run"].extend(list(available_runs))
@@ -169,20 +181,22 @@ class Laser3Amplitude(Plugin):
 
         #EB
         EBsupermodules_list = ECAL.EBsupermodules_list
-        for i, EBsupermodule in enumerate(EBsupermodules_list):
+        for i, EBsupermodule in enumerate(["EB-01"]): #EBsupermodules_list):
             self.folder = "EcalBarrel/EBLaserTask/Laser3/"
             self.plot_name = f"EBLT amplitude {EBsupermodule} L3"
             Ichannels = {"label": [], "value": []}
             Lchannels = {"label": [], "value": []}
             one_run_root_object = self.get_root_object(run_info)
             read_hist_EB(one_run_root_object, EBsupermodule, Ichannels, Lchannels, status_dict)
+            print(Ichannels, Lchannels)
             dividebymedian_EB(Ichannels, Lchannels)
             run_dict["label"].extend(Ichannels["label"] + Lchannels["label"])
             run_dict["value"].extend(Ichannels["value"] + Lchannels["value"])
-        
+
+
         #EE
         EEsupermodules_list = ECAL.EEsupermodules_list
-        for i, EEsupermodule in enumerate(EEsupermodules_list):
+        for i, EEsupermodule in enumerate(["EE-01"]): #EEsupermodules_list):
             self.folder = "EcalEndcap/EELaserTask/Laser3/"
             self.plot_name = f"EELT amplitude {EEsupermodule} L3"
             EEchannels = {"label": [], "value": [], "LightMR": []}
@@ -191,8 +205,9 @@ class Laser3Amplitude(Plugin):
             dividebymedian_EE(EEchannels)
             run_dict["label"].extend(EEchannels["label"])
             run_dict["value"].extend(EEchannels["value"])
-        
+
         #fill _data inside generic Plugin class
+        print("about to fill!")
         self.fill_data_one_run(run_info, run_dict)
 
     def create_history_plots(self, save_path):
@@ -202,9 +217,11 @@ class Laser3Amplitude(Plugin):
         for i, run in enumerate(available_runs):
             data_one_run = self.get_data_one_run(run)
             run_dict_temp[run] = data_one_run
-        available_runs_filtered = check_common_channels(run_dict_temp)
+        available_runs_filtered = run_dict_temp #check_common_channels(run_dict_temp) #FOR DAVID
         run_dict = {"label": [], "value": [], "run": []}
         getBadXY(available_runs_filtered, run_dict_temp, run_dict)
+
+        print("run dict: ", run_dict)
 
         #ordering
         run_df = pd.DataFrame(run_dict)
@@ -220,6 +237,8 @@ class Laser3Amplitude(Plugin):
         "detector", "sm_ch", "iphi_ix", "ieta_iy"])
         df_EB = run_df.loc[run_df["label"].str.contains("EB", case=False)]
         df_EE = run_df.loc[run_df["label"].str.contains("EE", case=False)]
+
+        print(run_df)
 
         #fillingEB history plot
         self.fill_history_subplots(df_EB, available_runs, f"L3Amp_EB_gt_medianx{MEDIANUP_EB}_lt_medianx{MEDIANLOW_EB}", f"{save_path}", change_hist_limits=True)
